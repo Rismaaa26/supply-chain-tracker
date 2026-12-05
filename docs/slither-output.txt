@@ -1,0 +1,13 @@
+Multiple frameworks detected: solc, Solc-json. Using solc (highest priority). Use --compile-force-framework to override.
+INFO:Detectors:
+Detector: timestamp
+SupplyChainTracker.transferCustody(uint256,address) (contracts/SupplyChainTracker.sol#62-72) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(msg.sender == s.currentHolder,Bukan pemegang saat ini) (contracts/SupplyChainTracker.sol#64)
+	- require(bool,string)(s.status != Status.InTransit,Masih dalam pengiriman) (contracts/SupplyChainTracker.sol#65)
+SupplyChainTracker.confirmReceipt(uint256) (contracts/SupplyChainTracker.sol#75-83) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(s.status == Status.InTransit,Tidak sedang dikirim) (contracts/SupplyChainTracker.sol#77)
+	- require(bool,string)(msg.sender == s.pendingHolder,Bukan penerima yang ditunjuk) (contracts/SupplyChainTracker.sol#78)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#block-timestamp
+INFO:Slither:contracts/SupplyChainTracker.sol analyzed (1 contracts with 102 detectors), 2 result(s) found

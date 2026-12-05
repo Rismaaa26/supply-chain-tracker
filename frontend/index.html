@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supply Chain Tracker</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1c2430; --muted: #667085; --line: #e3e7ee;
+    --accent: #2f6f4e; --accent-text: #ffffff; --ok: #1f7a46; --err: #b42318; --warn: #b54708;
+    --chip: #eef2f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161c; --card: #1a2029; --text: #e8ecf1; --muted: #9aa5b4; --line: #2a3340;
+      --accent: #4caf7d; --accent-text: #0e1a13; --ok: #5fd08d; --err: #ff8a80; --warn: #f5b25c;
+      --chip: #242c38;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 18px 24px; border-bottom: 1px solid var(--line); background: var(--card); display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px; display: grid; gap: 16px; grid-template-columns: 1fr; }
+  @media (min-width: 900px) { main { grid-template-columns: 360px 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .col { display: grid; gap: 16px; align-content: start; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 8px 0 3px; }
+  input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; }
+  button { padding: 8px 14px; border: 0; border-radius: 7px; background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 600; cursor: pointer; margin-top: 10px; }
+  button.secondary { background: var(--chip); color: var(--text); border: 1px solid var(--line); margin-top: 0; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { background: var(--chip); border-radius: 999px; padding: 3px 10px; font-size: 12.5px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+  tr.row { cursor: pointer; }
+  tr.row:hover, tr.sel { background: var(--chip); }
+  .scroll { overflow-x: auto; }
+  #toast { margin: 12px 24px 0; max-width: 1060px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); display: none; }
+  #toast.ok { border-color: var(--ok); color: var(--ok); }
+  #toast.err { border-color: var(--err); color: var(--err); }
+  #toast.info { color: var(--text); }
+  ol.timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); }
+  ol.timeline li { position: relative; padding: 0 0 16px 16px; }
+  ol.timeline li::before { content: ""; position: absolute; left: -22px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .ev-title { font-weight: 600; }
+  .warn { color: var(--warn); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Supply Chain Tracker</h1>
+    <div class="muted">Panen &rarr; kirim &rarr; terima, dicatat sebagai transaksi blockchain</div>
+  </div>
+  <div class="chips">
+    <span class="chip" id="netInfo">Jaringan: -</span>
+    <span class="chip" id="acctInfo">Akun: belum terhubung</span>
+    <span class="chip" id="roleInfo">Peran: -</span>
+    <button id="btnConnect" type="button" style="margin-top:0">Hubungkan MetaMask</button>
+  </div>
+</header>
+<div id="toast" role="status"></div>
+
+<main>
+  <div class="col">
+    <section class="card">
+      <h2>Kontrak</h2>
+      <label for="inpAddress">Alamat kontrak</label>
+      <input id="inpAddress" class="mono" placeholder="0x... (hasil deploy)">
+      <button id="btnLoad" type="button">Muat kontrak</button>
+      <p class="warn" id="localWarn">Hanya untuk jaringan lokal/testnet dengan akun latihan. Jangan impor wallet pribadi.</p>
+    </section>
+
+    <section class="card">
+      <h2>Admin: tetapkan peran</h2>
+      <label for="roleAddr">Alamat pengguna</label>
+      <input id="roleAddr" class="mono" placeholder="0x...">
+      <label for="roleSel">Peran</label>
+      <select id="roleSel">
+        <option value="1">Produsen</option>
+        <option value="2">Distributor</option>
+        <option value="3">Retailer</option>
+        <option value="4">Konsumen</option>
+      </select>
+      <button id="btnRole" type="button">Tetapkan peran</button>
+    </section>
+
+    <section class="card">
+      <h2>Produsen: buat batch</h2>
+      <label for="cbName">Nama produk</label>
+      <input id="cbName" placeholder="Kopi Arabika 50kg" maxlength="100">
+      <label for="cbOrigin">Asal</label>
+      <input id="cbOrigin" placeholder="Banjarnegara" maxlength="100">
+      <button id="btnCreate" type="button">Buat batch</button>
+    </section>
+
+    <section class="card">
+      <h2>Serah terima</h2>
+      <label for="trId">ID batch</label>
+      <input id="trId" type="number" min="1" placeholder="1">
+      <label for="trPick">Pilih penerima (otomatis sesuai urutan peran)</label>
+      <select id="trPick"><option value="">-- hubungkan wallet dan muat kontrak --</option></select>
+      <label for="trTo">Alamat penerima (terisi otomatis, atau tempel manual)</label>
+      <input id="trTo" class="mono" placeholder="0x...">
+      <button id="btnTransfer" type="button">Kirim (transferCustody)</button>
+      <hr style="border:0;border-top:1px solid var(--line);margin:16px 0 4px">
+      <label for="cfId">ID batch yang diterima</label>
+      <input id="cfId" type="number" min="1" placeholder="1">
+      <button id="btnConfirm" type="button">Konfirmasi terima (confirmReceipt)</button>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <h2 style="margin:0">Daftar batch</h2>
+        <button id="btnRefresh" class="secondary" type="button">Muat ulang</button>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>ID</th><th>Produk</th><th>Asal</th><th>Pemegang</th><th>Status</th></tr></thead>
+          <tbody id="batchRows"><tr><td colspan="5" class="muted">Hubungkan wallet dan muat kontrak.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 id="tlTitle">Lini masa batch</h2>
+      <p class="muted" id="tlHint">Klik sebuah batch pada daftar untuk melihat perjalanannya.</p>
+      <ol class="timeline" id="timeline"></ol>
+    </section>
+  </div>
+</main>
+
+<script src="ethers.umd.min.js"></script>
+<script src="config.js"></script>
+<script>
+(function () {
+  "use strict";
+  const ABI = [
+    "function admin() view returns (address)",
+    "function batchCount() view returns (uint256)",
+    "function roles(address) view returns (uint8)",
+    "function getShipment(uint256) view returns (tuple(uint256 id, string name, string origin, address currentHolder, address pendingHolder, uint8 status, uint64 createdAt))",
+    "function assignRole(address user, uint8 role)",
+    "function createBatch(string name, string origin) returns (uint256)",
+    "function transferCustody(uint256 id, address to)",
+    "function confirmReceipt(uint256 id)",
+    "event RoleAssigned(address indexed user, uint8 role)",
+    "event BatchCreated(uint256 indexed batchId, address indexed producer, string name, string origin, uint256 timestamp)",
+    "event CustodyTransferred(uint256 indexed batchId, address indexed from, address indexed to, uint256 timestamp)",
+    "event ReceiptConfirmed(uint256 indexed batchId, address indexed receiver, uint256 timestamp)"
+  ];
+  const ROLE = ["Belum ada peran", "Produsen", "Distributor", "Retailer", "Konsumen"];
+  const STATUS = ["Dipanen", "Dalam pengiriman", "Diterima"];
+  const CFG = window.APP_CONFIG || {};
+
+  const $ = (id) => document.getElementById(id);
+  let provider = null, signer = null, account = null, reader = null, writer = null;
+  let roleByAddr = {};      // alamat (lowercase) -> nomor peran, dari event RoleAssigned
+  let selectedBatch = null;
+  let isAdmin = false;
+
+  // ---------- util tampilan (semua teks dari chain dimasukkan lewat textContent, bukan innerHTML) ----------
+  function el(tag, opts, children) {
+    const n = document.createElement(tag);
+    if (opts && opts.text != null) n.textContent = opts.text;
+    if (opts && opts.cls) n.className = opts.cls;
+    (children || []).forEach((c) => n.appendChild(c));
+    return n;
+  }
+  const short = (a) => a.slice(0, 6) + "..." + a.slice(-4);
+  function who(addr) {
+    const r = roleByAddr[addr.toLowerCase()];
+    return (r ? ROLE[r] : "Alamat") + " (" + short(addr) + ")";
+  }
+  function fmtTime(sec) {
+    return new Date(Number(sec) * 1000).toLocaleString("id-ID");
+  }
+  function toast(msg, kind) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.className = kind || "info";
+    t.style.display = "block";
+  }
+  function errMsg(e) {
+    const pool = [];
+    const add = (x) => { if (x) pool.push(typeof x === "string" ? x : JSON.stringify(x)); };
+    add(e && e.reason); add(e && e.shortMessage); add(e && e.message);
+    add(e && e.info && e.info.error && e.info.error.message);
+    add(e && e.error && e.error.message);
+    if (e && e.revert && e.revert.args && e.revert.args[0]) add(e.revert.args[0]);
+    const all = pool.join(" | ");
+    const m = all.match(/reason string '([^']+)'/) || all.match(/reverted: ([^"|]+)/);
+    if (e && e.revert && e.revert.args && e.revert.args[0]) return String(e.revert.args[0]);
+    if (m) return m[1];
+    if (e && e.code === 4001 || /user rejected|ACTION_REJECTED/i.test(all)) return "Transaksi dibatalkan di wallet.";
+    return (e && (e.reason || e.shortMessage || e.message)) || "Terjadi kesalahan.";
+  }
+
+  // ---------- koneksi ----------
+  async function connect() {
+    if (!window.ethereum) { toast("MetaMask tidak terdeteksi. Pasang ekstensi MetaMask terlebih dulu.", "err"); return; }
+    try {
+      provider = new ethers.BrowserProvider(window.ethereum);
+      await provider.send("eth_requestAccounts", []);
+      signer = await provider.getSigner();
+      account = await signer.getAddress();
+      const net = await provider.getNetwork();
+      $("netInfo").textContent = "Jaringan: chainId " + net.chainId.toString();
+      $("acctInfo").textContent = "Akun: " + short(account);
+      if (CFG.chainId && Number(net.chainId) !== Number(CFG.chainId)) {
+        toast("Jaringan wallet (chainId " + net.chainId + ") berbeda dari yang diharapkan (" + CFG.chainId + "). Ganti ke jaringan Hardhat Local di MetaMask.", "err");
+      } else {
+        toast("Wallet terhubung.", "ok");
+      }
+      if (window.ethereum.on) {
+        window.ethereum.on("accountsChanged", () => location.reload());
+        window.ethereum.on("chainChanged", () => location.reload());
+      }
+      if ($("inpAddress").value.trim()) await loadContract();
+    } catch (e) { toast("Gagal menghubungkan: " + errMsg(e), "err"); }
+  }
+
+  async function loadContract() {
+    if (!signer) { toast("Hubungkan wallet dahulu.", "err"); return; }
+    const addr = $("inpAddress").value.trim();
+    if (!ethers.isAddress(addr)) { toast("Alamat kontrak tidak valid.", "err"); return; }
+    try {
+      const code = await provider.getCode(addr);
+      if (code === "0x") { toast("Tidak ada kontrak di alamat ini pada jaringan yang sedang dipakai.", "err"); return; }
+      reader = new ethers.Contract(addr, ABI, provider);
+      writer = new ethers.Contract(addr, ABI, signer);
+      await refreshAll();
+      toast("Kontrak dimuat.", "ok");
+    } catch (e) { toast("Gagal memuat kontrak: " + errMsg(e), "err"); }
+  }
+
+  // ---------- membaca data ----------
+  async function loadRoles() {
+    roleByAddr = {};
+    const evs = await reader.queryFilter(reader.filters.RoleAssigned());
+    evs.forEach((e) => { roleByAddr[e.args.user.toLowerCase()] = Number(e.args.role); });
+  }
+
+  function fillPicker(myRole) {
+    const sel = $("trPick");
+    sel.replaceChildren();
+    const first = el("option", { text: "-- pilih penerima --" });
+    first.value = "";
+    sel.appendChild(first);
+    if (myRole < 1 || myRole > 3) {
+      sel.firstChild.textContent = "(peran akun ini tidak mengirim batch)";
+      return;
+    }
+    const next = myRole + 1;
+    Object.keys(roleByAddr).forEach((a) => {
+      if (roleByAddr[a] === next) {
+        const full = ethers.getAddress(a);
+        const o = el("option", { text: ROLE[next] + " (" + short(full) + ")" });
+        o.value = full;
+        sel.appendChild(o);
+      }
+    });
+    if (sel.options.length === 1) sel.firstChild.textContent = "(belum ada akun berperan " + ROLE[next] + ")";
+  }
+
+  async function refreshAll() {
+    if (!reader) return;
+    await loadRoles();
+    const myRole = Number(await reader.roles(account));
+    const adminAddr = await reader.admin();
+    isAdmin = adminAddr.toLowerCase() === account.toLowerCase();
+    $("roleInfo").textContent = "Peran: " + (isAdmin ? "Admin" : ROLE[myRole]);
+    fillPicker(myRole);
+    await renderBatches();
+    if (selectedBatch) await renderTimeline(selectedBatch);
+  }
+
+  async function renderBatches() {
+    const body = $("batchRows");
+    body.replaceChildren();
+    const n = Number(await reader.batchCount());
+    if (n === 0) {
+      body.appendChild(el("tr", {}, [Object.assign(el("td", { text: "Belum ada batch.", cls: "muted" }), { colSpan: 5 })]));
+      return;
+    }
+    for (let id = 1; id <= n; id++) {
+      const s = await reader.getShipment(id);
+      const tr = el("tr", { cls: "row" + (selectedBatch === id ? " sel" : "") }, [
+        el("td", { text: String(s.id) }),
+        el("td", { text: s.name }),
+        el("td", { text: s.origin }),
+        el("td", { text: who(s.currentHolder) + (s.status === 1n || Number(s.status) === 1 ? " -> " + who(s.pendingHolder) : "") }),
+        el("td", { text: STATUS[Number(s.status)] })
+      ]);
+      tr.addEventListener("click", () => { selectedBatch = id; $("trId").value = id; $("cfId").value = id; renderBatches(); renderTimeline(id); });
+      body.appendChild(tr);
+    }
+  }
+
+  async function renderTimeline(id) {
+    const list = $("timeline");
+    list.replaceChildren();
+    $("tlTitle").textContent = "Lini masa batch #" + id;
+    $("tlHint").textContent = "";
+    const [created, sent, recv] = await Promise.all([
+      reader.queryFilter(reader.filters.BatchCreated(id)),
+      reader.queryFilter(reader.filters.CustodyTransferred(id)),
+      reader.queryFilter(reader.filters.ReceiptConfirmed(id))
+    ]);
+    const events = [...created, ...sent, ...recv].sort((a, b) => a.blockNumber - b.blockNumber || a.index - b.index);
+    if (events.length === 0) { $("tlHint").textContent = "Belum ada event untuk batch ini."; return; }
+    events.forEach((e) => {
+      let title, detail;
+      if (e.eventName === "BatchCreated") {
+        title = "Dipanen / batch dibuat";
+        detail = who(e.args.producer) + ' mencatat "' + e.args.name + '" dari ' + e.args.origin;
+      } else if (e.eventName === "CustodyTransferred") {
+        title = "Dikirim";
+        detail = who(e.args.from) + " -> " + who(e.args.to);
+      } else {
+        title = "Diterima";
+        detail = "Dikonfirmasi oleh " + who(e.args.receiver);
+      }
+      list.appendChild(el("li", {}, [
+        el("div", { text: title, cls: "ev-title" }),
+        el("div", { text: detail }),
+        el("div", { text: fmtTime(e.args.timestamp) + "  |  blok " + e.blockNumber + "  |  tx " + short(e.transactionHash), cls: "muted" })
+      ]));
+    });
+  }
+
+  // ---------- mengirim transaksi ----------
+  async function sendTx(label, fn) {
+    if (!writer) { toast("Muat kontrak dahulu.", "err"); return; }
+    try {
+      toast(label + ": menunggu persetujuan di wallet...", "info");
+      const tx = await fn();
+      toast(label + ": transaksi terkirim, menunggu blok...", "info");
+      await tx.wait();
+      await refreshAll();
+      toast(label + ": berhasil.", "ok");
+    } catch (e) { toast(label + ": gagal - " + errMsg(e), "err"); }
+  }
+
+  function needAddr(v, name) {
+    if (!ethers.isAddress(v)) { toast(name + " bukan alamat yang valid.", "err"); return false; }
+    return true;
+  }
+  function needId(v) {
+    if (!/^[1-9][0-9]*$/.test(v)) { toast("ID batch harus bilangan bulat positif.", "err"); return false; }
+    return true;
+  }
+
+  $("trPick").addEventListener("change", () => { if ($("trPick").value) $("trTo").value = $("trPick").value; });
+  $("btnConnect").addEventListener("click", connect);
+  $("btnLoad").addEventListener("click", loadContract);
+  $("btnRefresh").addEventListener("click", () => refreshAll().catch((e) => toast(errMsg(e), "err")));
+
+  $("btnRole").addEventListener("click", () => {
+    const a = $("roleAddr").value.trim();
+    if (!needAddr(a, "Alamat pengguna")) return;
+    sendTx("Tetapkan peran", () => writer.assignRole(a, Number($("roleSel").value)));
+  });
+  $("btnCreate").addEventListener("click", () => {
+    const name = $("cbName").value.trim(), origin = $("cbOrigin").value.trim();
+    if (!name) { toast("Nama produk wajib diisi.", "err"); return; }
+    sendTx("Buat batch", () => writer.createBatch(name, origin));
+  });
+  $("btnTransfer").addEventListener("click", () => {
+    const id = $("trId").value.trim(), to = $("trTo").value.trim();
+    if (!needId(id) || !needAddr(to, "Penerima")) return;
+    sendTx("Kirim batch", () => writer.transferCustody(BigInt(id), to));
+  });
+  $("btnConfirm").addEventListener("click", () => {
+    const id = $("cfId").value.trim();
+    if (!needId(id)) return;
+    sendTx("Konfirmasi terima", () => writer.confirmReceipt(BigInt(id)));
+  });
+
+  if (CFG.contractAddress) $("inpAddress").value = CFG.contractAddress;
+  window.__app = { connect, loadContract, refreshAll }; // memudahkan pengujian
+})();
+</script>
+</body>
+</html>
